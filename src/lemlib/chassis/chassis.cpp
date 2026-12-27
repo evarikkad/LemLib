@@ -10,12 +10,25 @@
 #include "pros/rtos.hpp"
 
 lemlib::OdomSensors::OdomSensors(TrackingWheel* vertical1, TrackingWheel* vertical2, TrackingWheel* horizontal1,
-                                 TrackingWheel* horizontal2, pros::Imu* imu)
+                    TrackingWheel* horizontal2, pros::Imu* imu, lemlib::PositionedDistance* frontDistance, 
+					lemlib::PositionedDistance* rightDistance, lemlib::PositionedDistance* backDistance, 
+					lemlib::PositionedDistance* leftDistance)
     : vertical1(vertical1),
       vertical2(vertical2),
       horizontal1(horizontal1),
       horizontal2(horizontal2),
-      imu(imu) {}
+      imu(imu),
+      frontDistance(frontDistance),
+      rightDistance(rightDistance),
+      backDistance(backDistance),
+      leftDistance(leftDistance) {}
+
+bool lemlib::OdomSensors::useMCL(){
+    return frontDistance != nullptr &&
+        rightDistance != nullptr &&
+        backDistance != nullptr &&
+        leftDistance != nullptr;
+}
 
 lemlib::Drivetrain::Drivetrain(pros::MotorGroup* leftMotors, pros::MotorGroup* rightMotors, float trackWidth,
                                float wheelDiameter, float rpm, float horizontalDrift)

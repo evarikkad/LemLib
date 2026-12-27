@@ -9,12 +9,20 @@
 #include "lemlib/chassis/odom.hpp"
 #include "lemlib/chassis/chassis.hpp"
 #include "lemlib/chassis/trackingWheel.hpp"
+#include "mcl.h"
+#include <random>
+#include <climits>
+
+unsigned int getRandomUInt(unsigned int min, unsigned int max) {
+    static std::mt19937 gen(std::random_device{}());
+    return std::uniform_int_distribution<unsigned int>{min, max}(gen);
+}
 
 // tracking thread
 pros::Task* trackingTask = nullptr;
 
 // global variables
-lemlib::OdomSensors odomSensors(nullptr, nullptr, nullptr, nullptr, nullptr); // the sensors to be used for odometry
+lemlib::OdomSensors odomSensors(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr); //the sensors to be used for odometry
 lemlib::Drivetrain drive(nullptr, nullptr, 0, 0, 0, 0); // the drivetrain to be used for odometry
 lemlib::Pose odomPose(0, 0, 0); // the pose of the robot
 lemlib::Pose odomSpeed(0, 0, 0); // the speed of the robot
@@ -31,6 +39,10 @@ float prevImu = 0;
 void lemlib::setSensors(lemlib::OdomSensors sensors, lemlib::Drivetrain drivetrain) {
     odomSensors = sensors;
     drive = drivetrain;
+    
+    if(odomSensors.useMCL()){
+        mclSeed(getRandomUInt(1, UINT_MAX));
+    }
 }
 
 lemlib::Pose lemlib::getPose(bool radians) {
@@ -38,9 +50,11 @@ lemlib::Pose lemlib::getPose(bool radians) {
     else return lemlib::Pose(odomPose.x, odomPose.y, radToDeg(odomPose.theta));
 }
 
-void lemlib::setPose(lemlib::Pose pose, bool radians) {
+void lemlib::setPose(lemlib::Pose pose, bool radians, double uncertianty_in, int particle_count) {
     if (radians) odomPose = pose;
     else odomPose = lemlib::Pose(pose.x, pose.y, degToRad(pose.theta));
+
+    mclInit(particle_count, pose.x, pose.y, uncertianty_in);
 }
 
 lemlib::Pose lemlib::getSpeed(bool radians) {
@@ -73,7 +87,8 @@ lemlib::Pose lemlib::estimatePose(float time, bool radians) {
 }
 
 void lemlib::update() {
-    // TODO: add particle filter
+    static int mclUpdateCounter = 0;
+    bool useMCL = odomSensors.useMCL() && mclUpdateCounter++ % 3 == 0;
     // get the current sensor values
     float vertical1Raw = 0;
     float vertical2Raw = 0;
@@ -164,12 +179,45 @@ void lemlib::update() {
     // save previous pose
     lemlib::Pose prevPose = odomPose;
 
+    // Calculate global movement
+    double globalDeltaX =
+        localY * sin(avgHeading) - localX * cos(avgHeading);
+
+    double globalDeltaY =
+        localY * cos(avgHeading) + localX * sin(avgHeading);
+
+    if(useMCL) mclPredict(globalDeltaX, globalDeltaY, radToDeg(deltaHeading));
+
     // calculate global x and y
-    odomPose.x += localY * sin(avgHeading);
-    odomPose.y += localY * cos(avgHeading);
-    odomPose.x += localX * -cos(avgHeading);
-    odomPose.y += localX * sin(avgHeading);
+    odomPose.x += globalDeltaX;
+    odomPose.y += globalDeltaY;
     odomPose.theta = heading;
+
+    if(useMCL){
+        std::vector<std::optional<lemlib::MclReading>> readings;
+        readings.push_back(odomSensors.frontDistance->getReading());
+        readings.push_back(odomSensors.rightDistance->getReading());
+        readings.push_back(odomSensors.backDistance->getReading());
+        readings.push_back(odomSensors.leftDistance->getReading());
+
+        std::vector<lemlib::MclReading> goodReadings = lemlib::PositionedDistance::assembleReadings(readings);
+
+        mclCorrect(radToDeg(odomPose.theta), goodReadings.data(), goodReadings.size(), 72, 1);
+
+        double mclX, mclY;
+        double spreadX, spreadY;
+
+        mclEstimate(mclX, mclY, spreadX, spreadY);
+
+        mclNudge(
+            odomPose.x,
+            odomPose.y,
+            mclX,
+            mclY,
+            spreadX,
+            spreadY
+        );
+    }
 
     // calculate speed
     odomSpeed.x = ema((odomPose.x - prevPose.x) / 0.01, odomSpeed.x, 0.95);

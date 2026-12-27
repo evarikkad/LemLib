@@ -8,6 +8,7 @@
 #include "lemlib/pid.hpp"
 #include "lemlib/exitcondition.hpp"
 #include "lemlib/driveCurve.hpp"
+#include "lemlib/chassis/positionedDistance.hpp"
 
 namespace lemlib {
 
@@ -41,12 +42,20 @@ class OdomSensors {
          * @endcode
          */
         OdomSensors(TrackingWheel* vertical1, TrackingWheel* vertical2, TrackingWheel* horizontal1,
-                    TrackingWheel* horizontal2, pros::Imu* imu);
+                    TrackingWheel* horizontal2, pros::Imu* imu, lemlib::PositionedDistance* frontDistance = nullptr, 
+					lemlib::PositionedDistance* rightDistance = nullptr, lemlib::PositionedDistance* backDistance = nullptr, 
+					lemlib::PositionedDistance* leftDistance = nullptr);
         TrackingWheel* vertical1;
         TrackingWheel* vertical2;
         TrackingWheel* horizontal1;
         TrackingWheel* horizontal2;
         pros::Imu* imu;
+		lemlib::PositionedDistance* frontDistance;
+		lemlib::PositionedDistance* rightDistance;
+		lemlib::PositionedDistance* backDistance;
+		lemlib::PositionedDistance* leftDistance;
+
+		bool useMCL();
 };
 
 /**

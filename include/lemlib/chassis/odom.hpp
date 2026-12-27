@@ -24,7 +24,7 @@ Pose getPose(bool radians = false);
  * @param pose the new pose
  * @param radians true if theta is in radians, false if in degrees. False by default
  */
-void setPose(Pose pose, bool radians = false);
+void setPose(Pose pose, bool radians = false, double uncertianty_in = 2, int particle_count = 200);
 /**
  * @brief Get the speed of the robot
  *
